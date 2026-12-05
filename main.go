@@ -2,39 +2,110 @@ package main
 
 import (
 	"fmt"
+	"math/rand"
+	"sync"
+	"time"
 )
 
 const (
-	SIZE   = 100_000_000
-	CHUNKS = 8
+	SIZE           = 10_000_000
+	CHUNKS         = 8
+	maxRandomValue = 1_000_000
 )
 
-// generateRandomElements generates random elements.
+// generateRandomElements создаёт слайс положительных случайных чисел.
 func generateRandomElements(size int) []int {
-	// ваш код здесь
+	if size <= 0 {
+		return []int{}
+	}
+
+	elements := make([]int, size)
+	for i := range elements {
+		elements[i] = rand.Intn(maxRandomValue) + 1
+	}
+
+	return elements
 }
 
-// maximum returns the maximum number of elements.
-func maximum(data []int) int {
-	// ваш код здесь
+// maximum возвращает максимальное значение в слайсе.
+// Для пустого слайса возвращает 0, чтобы не паниковать.
+func maximum(elements []int) int {
+	if len(elements) == 0 {
+		return 0
+	}
+
+	maxValue := elements[0]
+	for _, value := range elements[1:] {
+		if value > maxValue {
+			maxValue = value
+		}
+	}
+
+	return maxValue
 }
 
-// maxChunks returns the maximum number of elements in a chunks.
-func maxChunks(data []int) int {
-	// ваш код здесь
+// maxChunks ищет максимум, разбивая слайс на CHUNKS частей
+// и обрабатывая каждую часть в отдельной горутине.
+func maxChunks(elements []int) int {
+	n := len(elements)
+	if n == 0 {
+		return 0
+	}
+
+	chunkSize := n / CHUNKS
+	remainder := n % CHUNKS
+
+	activeChunks := CHUNKS
+	if n < CHUNKS {
+		activeChunks = n
+	}
+
+	maxima := make([]int, activeChunks)
+	var wg sync.WaitGroup
+
+	for i := 0; i < activeChunks; i++ {
+		start := i * chunkSize
+		if i < remainder {
+			start += i
+		} else {
+			start += remainder
+		}
+
+		end := start + chunkSize
+		if i < remainder {
+			end++
+		}
+
+		wg.Add(1)
+		go func(index, start, end int) {
+			defer wg.Done()
+			maxima[index] = maximum(elements[start:end])
+		}(i, start, end)
+	}
+
+	wg.Wait()
+
+	return maximum(maxima)
 }
 
 func main() {
-	fmt.Printf("Генерируем %d целых чисел", SIZE)
-	// ваш код здесь
+	data := generateRandomElements(SIZE)
 
-	fmt.Println("Ищем максимальное значение в один поток")
-	// ваш код здесь
+	start := time.Now()
+	singleMax := maximum(data)
+	singleDuration := time.Since(start).Microseconds()
 
-	fmt.Printf("Максимальное значение элемента: %d\nВремя поиска: %d ms\n", max, elapsed)
+	start = time.Now()
+	parallelMax := maxChunks(data)
+	parallelDuration := time.Since(start).Microseconds()
 
-	fmt.Printf("Ищем максимальное значение в %d потоков", CHUNKS)
-	// ваш код здесь
+	fmt.Printf("Размер массива: %d\n", len(data))
+	fmt.Printf("Максимум в одном потоке: %d, время: %d мкс\n", singleMax, singleDuration)
+	fmt.Printf("Максимум в %d горутинах: %d, время: %d мкс\n", CHUNKS, parallelMax, parallelDuration)
 
-	fmt.Printf("Максимальное значение элемента: %d\nВремя поиска: %d ms\n", max, elapsed)
+	if singleMax != parallelMax {
+		fmt.Println("Ошибка: значения максимумов не совпадают")
+	} else {
+		fmt.Println("Результаты совпадают")
+	}
 }
